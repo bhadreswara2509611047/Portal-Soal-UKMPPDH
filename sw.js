@@ -13,7 +13,8 @@ const CORE = [
   './history.js',
   './progress.js',
   './runtime.js',
-  './github-sync.js'
+  './github-sync.js',
+  './tutorial.js'
 ];
 const MANIFEST_TIMEOUT_MS = 2000;
 
