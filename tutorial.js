@@ -16,6 +16,9 @@
   let rafId = 0;
   let view = 'portal';
   let busy = false;
+  let simStarted = false;
+  let canStart = true;
+  let demo = { id: null, storage: null, lastOpened: null };
 
   // ==================== UTIL ====================
   function session() {
@@ -56,7 +59,34 @@
     return !!(s && s.role === 'admin');
   }
 
+  // Elemen di dalam iframe paket dibungkus agar posisinya terbaca dalam koordinat halaman portal.
+  function resolveFrame(step) {
+    const frame = document.getElementById('exam-frame');
+    let doc;
+    try { doc = frame && frame.contentDocument; } catch (e) { return null; }
+    if (!doc || !doc.body) return null;
+    for (const sel of [].concat(step.frame)) {
+      let el = null;
+      try { el = typeof sel === 'function' ? sel(doc) : doc.querySelector(sel); } catch (e) {}
+      if (!el || !el.getClientRects().length) continue;
+      const r0 = el.getBoundingClientRect();
+      if (r0.width <= 0 || r0.height <= 0) continue;
+      return {
+        isConnected: true,
+        getClientRects: () => el.getClientRects(),
+        getBoundingClientRect() {
+          const f = frame.getBoundingClientRect();
+          const r = el.getBoundingClientRect();
+          return { left: f.left + r.left, top: f.top + r.top, width: r.width, height: r.height, right: f.left + r.right, bottom: f.top + r.bottom };
+        },
+        scrollIntoView: (o) => { try { el.scrollIntoView(o); } catch (e) {} }
+      };
+    }
+    return null;
+  }
+
   function resolve(step) {
+    if (step.frame) return resolveFrame(step);
     if (!step.target) return null;
     try {
       return typeof step.target === 'function' ? step.target() : document.querySelector(step.target);
@@ -196,18 +226,25 @@
         <p>Untuk Peserta, pilihan <strong>Ingat perangkat ini</strong> ikut dilupakan, sehingga login berikutnya perlu mengisi username lagi.</p>`
     });
 
-    // ----- Layar pengerjaan soal: paket asli dibuka sungguhan dan bagiannya disorot -----
+    // ----- Layar pengerjaan soal: paket asli dibuka, simulasi dimulai sungguhan, bagiannya disorot -----
     list.push({
-      view: 'exam',
+      view: 'exam', phase: 'menu',
       title: 'Layar pengerjaan soal',
       target: '#exam-view > div:first-child',
       body: `
-        <p>Inilah layar yang tampil setelah menekan <strong>Mulai Simulasi</strong>. Untuk tur ini, portal membukakan satu paket contoh; tidak ada jawaban atau riwayat yang tercatat.</p>
-        <p>Bilah di atas berisi tombol-tombol kontrol yang dijelaskan satu per satu berikut ini.</p>`
+        <p>Portal baru saja membuka satu paket soal contoh. Setelah menekan <strong>Mulai Simulasi</strong>, inilah layar tempat Anda mengerjakan soal. Yang bisa Anda lakukan di sini:</p>
+        <ul>
+          <li>Memilih <strong>Mode Ujian</strong> atau <strong>Mode Latihan</strong> lalu memulai.</li>
+          <li>Menjawab soal, berpindah soal, dan menandai soal yang masih ragu.</li>
+          <li>Melompat ke nomor soal tertentu dan memantau timer serta progres.</li>
+          <li>Menyelesaikan ujian lalu melihat skor dan pembahasan.</li>
+          <li>Berpindah paket, mengganti tema, dan menandai paket selesai lewat bilah di atas.</li>
+        </ul>
+        <p>Semuanya dijelaskan satu per satu berikut ini. Paket contoh ini hanya untuk tur, tidak ada yang tercatat.</p>`
     });
 
     list.push({
-      view: 'exam',
+      view: 'exam', phase: 'menu',
       title: 'Kembali ke daftar paket',
       target: '#exam-view button[onclick="closeExam()"]',
       body: `
@@ -216,69 +253,102 @@
     });
 
     list.push({
-      view: 'exam',
-      optional: true,
+      view: 'exam', phase: 'menu', optional: true,
       title: 'Pindah paket cepat',
       target: '#quick-switcher',
       body: `<p>Di layar lebar, daftar ini dipakai untuk berpindah ke paket lain tanpa kembali ke daftar paket.</p>`
     });
 
     list.push({
-      view: 'exam',
+      view: 'exam', phase: 'menu',
       title: 'Tema di layar soal',
       target: '#exam-view button[title="Ubah Tema"]',
       body: `<p>Mengganti terang/gelap langsung di layar soal. Pilihannya sama dengan di portal.</p>`
     });
 
     list.push({
-      view: 'exam',
+      view: 'exam', phase: 'menu',
       title: 'Tandai Selesai',
       target: '#btn-toggle-done',
       body: `<p>Menandai paket yang sedang dibuka sebagai selesai, supaya terhitung di ringkasan dan filter <strong>Belum Selesai</strong> pada portal. Tekan lagi untuk membatalkan.</p>`
     });
 
     list.push({
-      view: 'exam',
-      clear: true,
-      title: 'Memilih mode dan memulai',
+      view: 'exam', phase: 'menu', clear: true,
+      title: 'Memilih mode',
       body: `
-        <p>Area di bawah bilah atas adalah paket soal itu sendiri. Layar awalnya biasanya menawarkan:</p>
+        <p>Layar awal paket menawarkan dua cara mengerjakan:</p>
         <ul>
-          <li><strong>Mode Ujian</strong> (ada timer, pembahasan setelah selesai) dan <strong>Mode Latihan</strong>.</li>
-          <li>Pilihan tambahan seperti durasi, bidang, atau acak soal. Pilihannya berbeda-beda tiap paket.</li>
+          <li><strong>Mode Ujian</strong>: ada timer hitung mundur dan fitur ragu-ragu. Skor dan pembahasan baru tampil setelah selesai.</li>
+          <li><strong>Mode Latihan</strong>: tanpa timer. Begitu Anda menjawab, status benar/salah dan pembahasan langsung muncul.</li>
+        </ul>
+        <p>Beberapa paket punya pilihan tambahan seperti durasi, bidang, atau acak soal. Berikutnya tur memulai simulasi contoh.</p>`
+    });
+
+    list.push({
+      view: 'exam', phase: 'sim',
+      title: 'Soal dan pilihan jawaban',
+      frame: ['#question-card', '#q-text'],
+      body: `
+        <p>Simulasi contoh sudah dimulai. Soal tampil di sini. Klik salah satu pilihan untuk menjawab; Anda bisa mengganti jawaban selama ujian belum diakhiri.</p>
+        <p>Di Mode Latihan, status benar/salah dan pembahasan langsung muncul setelah memilih.</p>`
+    });
+
+    list.push({
+      view: 'exam', phase: 'sim',
+      title: 'Progres dan timer',
+      frame: ['#cbt-screen header', '#timer-box', '#header-progress'],
+      body: `
+        <p>Bilah ini menampilkan mode yang dipakai, jumlah soal yang sudah terjawab, dan (di Mode Ujian) sisa waktu.</p>
+        <p>Jika layar HP mati atau tab ditinggal, timer menyesuaikan dengan waktu sebenarnya saat Anda kembali.</p>`
+    });
+
+    list.push({
+      view: 'exam', phase: 'sim',
+      title: 'Berpindah soal',
+      frame: [(d) => { const n = d.querySelector('#btn-next'); return n ? n.parentElement : null; }, '#btn-next'],
+      body: `
+        <ul>
+          <li><strong>Sebelumnya</strong> dan <strong>Selanjutnya</strong> berpindah satu soal. Di soal terakhir tombol berubah menjadi <strong>Selesai</strong>.</li>
+          <li>Di keyboard, tekan <kbd>←</kbd> <kbd>→</kbd> (saat tidak sedang mengetik).</li>
         </ul>`
     });
 
     list.push({
-      view: 'exam',
-      clear: true,
-      title: 'Mengerjakan dan berpindah soal',
-      body: `
-        <ul>
-          <li>Pilih jawaban, lalu pindah soal dengan tombol di dalam paket atau tombol <kbd>←</kbd> <kbd>→</kbd> di keyboard (saat tidak sedang mengetik).</li>
-          <li>Daftar nomor soal dipakai untuk melompat ke soal tertentu, dan soal bisa diberi tanda ragu-ragu.</li>
-          <li>Jika layar HP mati atau tab ditinggal, timer menyesuaikan dengan waktu sebenarnya saat Anda kembali.</li>
-        </ul>`
+      view: 'exam', phase: 'sim',
+      title: 'Tandai ragu-ragu',
+      frame: ['#btn-flag'],
+      body: `<p>Tekan untuk menandai soal yang masih ragu supaya mudah dicari lagi. Tanda tampil di daftar nomor soal, dan tombol yang sama dipakai untuk melepasnya.</p>`
     });
 
     list.push({
-      view: 'exam',
-      clear: true,
+      view: 'exam', phase: 'sim',
+      title: 'Daftar nomor soal',
+      frame: ['#nav-grid-desktop', 'button[onclick*="toggleMobileNav"]'],
+      body: `
+        <p>Klik nomor untuk melompat langsung ke soal itu. Warna nomor menunjukkan soal yang sudah dijawab, belum dijawab, dan yang ditandai ragu-ragu.</p>
+        <p>Di HP, daftar ini dibuka lewat tombol nomor di bilah atas.</p>`
+    });
+
+    list.push({
+      view: 'exam', phase: 'sim',
+      title: 'Selesai ujian',
+      frame: ['button[onclick="openFinishModal()"]'],
+      body: `
+        <p>Tekan <strong>Selesai Ujian</strong> bila sudah selesai. Portal meminta konfirmasi dulu, karena setelah diakhiri jawaban tidak bisa diubah.</p>
+        <p>Setelah itu skor beserta pembahasan tiap soal tampil, dan hasilnya otomatis masuk ke <strong>Riwayat</strong> sehingga bisa dibuka lagi kapan saja.</p>`
+    });
+
+    list.push({
+      view: 'exam', phase: 'sim', clear: true,
       title: 'Simpan dan lanjutkan sesi',
       body: `
         <ul>
           <li>Jawaban disimpan otomatis setiap beberapa detik selama ujian berjalan.</li>
           <li>Saat paket dibuka lagi, muncul <strong>Lanjutkan sesi sebelumnya?</strong>. <strong>Lanjutkan</strong> meneruskan dari sisa waktu terakhir, <strong>Mulai Baru</strong> mengulang dari awal.</li>
           <li>Bila portal menyebut sebuah paket <strong>tidak menyimpan progres</strong>, selesaikan dulu sebelum keluar.</li>
-        </ul>`
-    });
-
-    list.push({
-      view: 'exam',
-      clear: true,
-      title: 'Hasil dan pembahasan',
-      body: `
-        <p>Setelah ujian diselesaikan, skor beserta pembahasan tiap soal tampil di dalam paket, dan hasilnya otomatis masuk ke <strong>Riwayat</strong> sehingga bisa dibuka lagi kapan saja.</p>`
+        </ul>
+        <p>Setelah Anda menekan Lanjut, paket contoh ini ditutup dan tidak meninggalkan jawaban apa pun.</p>`
     });
 
     // ----- Panel Upload ke GitHub (Admin): panel asli dibuka dan tab-nya disorot -----
@@ -409,7 +479,7 @@
     let left;
     let top;
 
-    if (step.clear) {
+    if (step.clear || (step.frame && !(target && isVisible(target)))) {
       // Halaman asli dibiarkan terlihat jelas; kartu diletakkan di sudut bawah
       spot.style.display = 'none';
       block.classList.remove('pt-dim');
@@ -471,28 +541,137 @@
     skip.style.visibility = last ? 'hidden' : 'visible';
     next.textContent = last ? (step.doneLabel || 'Selesai') : 'Lanjut';
 
-    if (!step.clear) ensureInView(resolve(step));
+    if (step.frame) {
+      const fe = resolve(step);
+      if (fe) fe.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    } else if (!step.clear) {
+      ensureInView(resolve(step));
+    }
     layout();
     scheduleLayout();
+    // Posisi di dalam iframe bisa bergeser sesaat setelah scroll: hitung ulang sebentar kemudian
+    [120, 400].forEach((ms) => setTimeout(() => { if (overlay && steps[idx] === step) scheduleLayout(); }, ms));
     next.focus({ preventScroll: true });
   }
 
   // ==================== PERGANTIAN TAMPILAN (portal / layar soal / panel admin) ====================
+  // ----- Data paket contoh: dipulihkan seperti semula setelah tur -----
+  const PROGRESS_DB = 'portal_ukmppdh_progress';
+  const PROGRESS_STORE = 'sessions';
+
+  function progressDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(PROGRESS_DB, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(PROGRESS_STORE)) {
+          req.result.createObjectStore(PROGRESS_STORE, { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function sessionOp(mode, work) {
+    try {
+      const db = await progressDb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(PROGRESS_STORE, mode);
+        const req = work(tx.objectStore(PROGRESS_STORE));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const sessionKey = (pkgId) => `${typeof getUserProgressKey === 'function' ? getUserProgressKey() : 'guest'}|builtin|${pkgId}`;
+
+  function snapshotStorage() {
+    const snap = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        snap[k] = localStorage.getItem(k);
+      }
+    } catch (e) {}
+    return snap;
+  }
+
+  function restoreStorage(snap) {
+    if (!snap) return;
+    try {
+      const now = [];
+      for (let i = 0; i < localStorage.length; i++) now.push(localStorage.key(i));
+      now.forEach((k) => { if (!(k in snap)) localStorage.removeItem(k); });
+      Object.keys(snap).forEach((k) => { if (localStorage.getItem(k) !== snap[k]) localStorage.setItem(k, snap[k]); });
+    } catch (e) {}
+  }
+
   const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
-  function leaveView() {
-    if (view === 'exam') {
-      try { if (typeof closeExam === 'function') closeExam(); } catch (e) {}
-    } else if (view === 'admin') {
+  async function leaveView() {
+    const was = view;
+    view = 'portal';
+    if (was === 'exam') {
+      const pkgId = demo.id;
+      const snap = demo.storage;
+      const prevLast = demo.lastOpened;
+      demo = { id: null, storage: null, lastOpened: null };
+      simStarted = false;
+
+      try { if (window.PortalRuntime) window.PortalRuntime.reset(); } catch (e) {} // tutup tanpa konfirmasi
+      if (history.state && history.state.exam) {
+        await new Promise((res) => {
+          const done = () => { window.removeEventListener('popstate', done); res(); };
+          window.addEventListener('popstate', done);
+          try { history.back(); } catch (e) { done(); }
+          setTimeout(done, 400);
+        });
+      }
+      await wait(300); // beri waktu simpan-otomatis paket selesai sebelum dibersihkan
+      if (pkgId) await sessionOp('readwrite', (st) => st.delete(sessionKey(pkgId)));
+      restoreStorage(snap);
+      try {
+        if (typeof progress !== 'undefined' && progress) progress.lastOpened = prevLast;
+        if (typeof renderCards === 'function') renderCards();
+      } catch (e) {}
+    } else if (was === 'admin') {
       const m = document.getElementById('gh-sync-modal');
       if (m) m.classList.add('hidden');
     }
-    view = 'portal';
+  }
+
+  async function startSimInFrame() {
+    const frame = document.getElementById('exam-frame');
+    let win;
+    try { win = frame.contentWindow; } catch (e) { return; }
+    if (!win) return;
+    for (const name of ['startSimulation', 'startNewSimulation', 'startNewSession', 'startQuiz', 'startSession']) {
+      if (typeof win[name] === 'function') {
+        try {
+          win[name]();
+          simStarted = true;
+          await wait(300);
+          return;
+        } catch (e) {}
+      }
+    }
+    try {
+      const btn = win.document.querySelector('#btn-start, button[onclick*="start" i]');
+      if (btn) {
+        btn.click();
+        simStarted = true;
+        await wait(300);
+      }
+    } catch (e) {}
   }
 
   async function enterView(next) {
     if (next === view) return true;
-    leaveView();
+    await leaveView();
+    if (!overlay) return false;
     if (next === 'portal') return true;
 
     if (next === 'exam') {
@@ -500,10 +679,31 @@
         .filter((p) => p && p.id && p.source !== 'cloud')
         .sort((a, b) => (Number(a.questions) || 0) - (Number(b.questions) || 0));
       if (!pkgs.length || typeof openExam !== 'function') return false;
-      await openExam(pkgs[0].id);
+
+      // Pilih paket yang belum punya sesi tersimpan, supaya sesi asli Anda tidak tertimpa
+      let chosen = null;
+      for (const p of pkgs.slice(0, 6)) {
+        if (!(await sessionOp('readonly', (st) => st.get(sessionKey(p.id))))) { chosen = p; break; }
+      }
+      canStart = !!chosen;
+      if (!chosen) chosen = pkgs[0];
+      if (!overlay) return false;
+
+      demo = {
+        id: chosen.id,
+        storage: snapshotStorage(),
+        lastOpened: (typeof progress !== 'undefined' && progress) ? progress.lastOpened : null
+      };
+      await openExam(chosen.id);
       const examView = document.getElementById('exam-view');
-      if (!overlay || !examView || examView.classList.contains('hidden')) return false;
+      if (!overlay || !examView || examView.classList.contains('hidden')) {
+        const d = demo;
+        demo = { id: null, storage: null, lastOpened: null };
+        restoreStorage(d.storage);
+        return false;
+      }
       view = 'exam';
+      simStarted = false;
       const frame = document.getElementById('exam-frame');
       await new Promise((res) => {
         const done = () => res();
@@ -553,11 +753,23 @@
           return;
         }
         const step = steps[to];
-        if (!(await enterView(step.view || 'portal'))) {
+        const wantView = step.view || 'portal';
+
+        // Kembali ke langkah sebelum simulasi dimulai: muat ulang paket agar layarnya awal lagi
+        if (wantView === 'exam' && step.phase === 'menu' && simStarted) await leaveView();
+        if (!overlay) return;
+
+        if (!(await enterView(wantView))) {
           to += delta; // tampilan tidak bisa dibuka: lewati langkah ini
           continue;
         }
         if (!overlay) return;
+
+        if (step.phase === 'sim') {
+          if (!canStart) { to += delta; continue; }
+          if (!simStarted) await startSimInFrame();
+          if (!simStarted) { to += delta; continue; }
+        }
         if (step.tab) {
           const tabBtn = document.querySelector(`#gh-sync-modal [data-gh-tab="${step.tab}"]`);
           if (tabBtn) tabBtn.click();
@@ -640,7 +852,7 @@
     close();
 
     // Hanya langkah yang elemennya benar-benar tampil (atau yang memang tanpa sorotan)
-    steps = buildSteps(isAdminSession()).filter((s) => (s.view && s.view !== 'portal') || !s.target || isVisible(resolve(s)));
+    steps = buildSteps(isAdminSession()).filter((s) => (s.view && s.view !== 'portal') || s.frame || !s.target || isVisible(resolve(s)));
     if (!steps.length) return;
     idx = 0;
     view = 'portal';
