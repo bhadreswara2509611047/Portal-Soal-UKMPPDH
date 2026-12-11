@@ -14,6 +14,8 @@
   let idx = 0;
   let lastFocus = null;
   let rafId = 0;
+  let view = 'portal';
+  let busy = false;
 
   // ==================== UTIL ====================
   function session() {
@@ -194,68 +196,128 @@
         <p>Untuk Peserta, pilihan <strong>Ingat perangkat ini</strong> ikut dilupakan, sehingga login berikutnya perlu mengisi username lagi.</p>`
     });
 
-    // ----- Penjelasan layar pengerjaan soal (tanpa sorotan) -----
+    // ----- Layar pengerjaan soal: paket asli dibuka sungguhan dan bagiannya disorot -----
     list.push({
+      view: 'exam',
       title: 'Layar pengerjaan soal',
+      target: '#exam-view > div:first-child',
       body: `
-        <p>Setelah menekan Mulai Simulasi, soal tampil di layar penuh. Bilah atasnya berisi:</p>
+        <p>Inilah layar yang tampil setelah menekan <strong>Mulai Simulasi</strong>. Untuk tur ini, portal membukakan satu paket contoh; tidak ada jawaban atau riwayat yang tercatat.</p>
+        <p>Bilah di atas berisi tombol-tombol kontrol yang dijelaskan satu per satu berikut ini.</p>`
+    });
+
+    list.push({
+      view: 'exam',
+      title: 'Kembali ke daftar paket',
+      target: '#exam-view button[onclick="closeExam()"]',
+      body: `
+        <p><strong>Pilih Soal Lain</strong> (<strong>Portal</strong> di HP) membawa Anda kembali ke daftar paket.</p>
+        <p>Jika ujian sedang berjalan, portal meminta konfirmasi lebih dulu supaya jawaban tidak hilang tanpa sengaja. Hal yang sama berlaku untuk tombol Kembali di HP dan menutup tab.</p>`
+    });
+
+    list.push({
+      view: 'exam',
+      optional: true,
+      title: 'Pindah paket cepat',
+      target: '#quick-switcher',
+      body: `<p>Di layar lebar, daftar ini dipakai untuk berpindah ke paket lain tanpa kembali ke daftar paket.</p>`
+    });
+
+    list.push({
+      view: 'exam',
+      title: 'Tema di layar soal',
+      target: '#exam-view button[title="Ubah Tema"]',
+      body: `<p>Mengganti terang/gelap langsung di layar soal. Pilihannya sama dengan di portal.</p>`
+    });
+
+    list.push({
+      view: 'exam',
+      title: 'Tandai Selesai',
+      target: '#btn-toggle-done',
+      body: `<p>Menandai paket yang sedang dibuka sebagai selesai, supaya terhitung di ringkasan dan filter <strong>Belum Selesai</strong> pada portal. Tekan lagi untuk membatalkan.</p>`
+    });
+
+    list.push({
+      view: 'exam',
+      clear: true,
+      title: 'Memilih mode dan memulai',
+      body: `
+        <p>Area di bawah bilah atas adalah paket soal itu sendiri. Layar awalnya biasanya menawarkan:</p>
         <ul>
-          <li><strong>Pilih Soal Lain</strong> (<strong>Portal</strong> di HP): kembali ke daftar paket.</li>
-          <li>Pilihan paket cepat di layar lebar, untuk pindah paket tanpa kembali ke daftar.</li>
-          <li>Tombol tema, dan <strong>Tandai Selesai</strong> untuk paket yang sedang dibuka.</li>
+          <li><strong>Mode Ujian</strong> (ada timer, pembahasan setelah selesai) dan <strong>Mode Latihan</strong>.</li>
+          <li>Pilihan tambahan seperti durasi, bidang, atau acak soal. Pilihannya berbeda-beda tiap paket.</li>
         </ul>`
     });
 
     list.push({
-      title: 'Mode dan navigasi soal',
+      view: 'exam',
+      clear: true,
+      title: 'Mengerjakan dan berpindah soal',
       body: `
         <ul>
-          <li>Banyak paket menawarkan <strong>Mode Ujian</strong> dan <strong>Mode Latihan</strong>, ditambah pilihan seperti durasi, bidang, atau urutan soal. Pilihannya muncul di layar awal paket dan berbeda-beda tiap paket.</li>
-          <li>Pindah soal lewat tombol di dalam paket, atau tekan <kbd>←</kbd> <kbd>→</kbd> di keyboard (saat tidak sedang mengetik).</li>
+          <li>Pilih jawaban, lalu pindah soal dengan tombol di dalam paket atau tombol <kbd>←</kbd> <kbd>→</kbd> di keyboard (saat tidak sedang mengetik).</li>
+          <li>Daftar nomor soal dipakai untuk melompat ke soal tertentu, dan soal bisa diberi tanda ragu-ragu.</li>
           <li>Jika layar HP mati atau tab ditinggal, timer menyesuaikan dengan waktu sebenarnya saat Anda kembali.</li>
         </ul>`
     });
 
     list.push({
+      view: 'exam',
+      clear: true,
       title: 'Simpan dan lanjutkan sesi',
       body: `
         <ul>
-          <li>Jawaban Anda disimpan otomatis setiap beberapa detik selama ujian berjalan.</li>
-          <li>Saat paket dibuka lagi, muncul pertanyaan <strong>Lanjutkan sesi sebelumnya?</strong> Pilih <strong>Lanjutkan</strong> untuk meneruskan dari sisa waktu terakhir, atau <strong>Mulai Baru</strong> untuk mengulang dari awal.</li>
-          <li>Jika portal memperingatkan bahwa sebuah paket <strong>tidak menyimpan progres</strong>, selesaikan dulu sebelum keluar.</li>
+          <li>Jawaban disimpan otomatis setiap beberapa detik selama ujian berjalan.</li>
+          <li>Saat paket dibuka lagi, muncul <strong>Lanjutkan sesi sebelumnya?</strong>. <strong>Lanjutkan</strong> meneruskan dari sisa waktu terakhir, <strong>Mulai Baru</strong> mengulang dari awal.</li>
+          <li>Bila portal menyebut sebuah paket <strong>tidak menyimpan progres</strong>, selesaikan dulu sebelum keluar.</li>
         </ul>`
     });
 
     list.push({
-      title: 'Keluar dan menyelesaikan ujian',
+      view: 'exam',
+      clear: true,
+      title: 'Hasil dan pembahasan',
       body: `
-        <ul>
-          <li>Menekan <strong>Pilih Soal Lain</strong>, tombol Kembali di HP, atau menutup tab saat ujian berjalan akan meminta konfirmasi, supaya jawaban tidak hilang tanpa sengaja.</li>
-          <li>Setelah ujian selesai, skor dan pembahasan tampil di dalam paket, dan hasilnya otomatis masuk ke <strong>Riwayat</strong>.</li>
-          <li>Tekan <strong>Tandai Selesai</strong> di bilah atas agar paket terhitung di ringkasan portal.</li>
-        </ul>`
+        <p>Setelah ujian diselesaikan, skor beserta pembahasan tiap soal tampil di dalam paket, dan hasilnya otomatis masuk ke <strong>Riwayat</strong> sehingga bisa dibuka lagi kapan saja.</p>`
     });
 
-    // ----- Penjelasan panel upload (Admin) -----
+    // ----- Panel Upload ke GitHub (Admin): panel asli dibuka dan tab-nya disorot -----
     if (admin) {
       list.push({
+        view: 'admin',
+        tab: 'upload',
         title: 'Admin: tab Upload Soal',
+        target: '#gh-panel-upload',
         body: `
           <ol>
-            <li>Pilih file soal berformat <strong>.html</strong>. Judul terisi otomatis dari judul file bila masih kosong.</li>
-            <li>Isi <strong>Kode Singkat</strong>, <strong>Institusi</strong>, <strong>Judul</strong>, <strong>Jumlah Soal</strong>, <strong>Durasi</strong>, dan deskripsi. Centang <strong>OSCE</strong> bila paket memuat materi OSCE.</li>
-            <li>Tekan <strong>Upload ke GitHub</strong>. Paket baru langsung muncul di daftar untuk semua peserta.</li>
+            <li>Pilih file soal berformat <strong>.html</strong>. Judul terisi otomatis bila masih kosong.</li>
+            <li>Isi <strong>Kode Singkat</strong>, <strong>Institusi</strong>, <strong>Judul</strong>, <strong>Jumlah Soal</strong>, <strong>Durasi</strong>, dan deskripsi. Centang <strong>OSCE</strong> bila ada materi OSCE.</li>
+            <li>Tekan <strong>Upload ke GitHub</strong>. Paket baru muncul di daftar untuk semua peserta.</li>
           </ol>
-          <p>Upload hanya bisa dilakukan bila banner hijau <strong>Siap upload</strong> tampil. Jika muncul kotak <strong>Buka Kunci</strong>, masukkan Sandi Enkripsi.</p>`
+          <p>Upload hanya bisa bila banner hijau <strong>Siap upload</strong> tampil. Bila muncul kotak <strong>Buka Kunci</strong>, masukkan Sandi Enkripsi.</p>`
       });
 
       list.push({
-        title: 'Admin: tab Kelola Paket dan Pengaturan',
+        view: 'admin',
+        tab: 'manage',
+        title: 'Admin: tab Kelola Paket',
+        target: '#gh-panel-manage',
         body: `
           <ul>
-            <li><strong>Kelola Paket</strong> menampilkan paket yang pernah diunggah. <strong>Muat Ulang</strong> menyegarkan daftar. <strong>Hapus</strong> membuang file dan entrinya dari GitHub, dan tidak bisa dibatalkan.</li>
-            <li><strong>Pengaturan</strong> berisi Owner, Repository, Branch, dan Personal Access Token dengan izin <em>Contents: Read and write</em>.</li>
-            <li>Isi <strong>Sandi Enkripsi</strong> (minimal 6 karakter, jangan sama dengan PIN Admin), lalu tekan <strong>Simpan &amp; Sinkronkan ke GitHub</strong>. Token tersimpan terenkripsi, dan di perangkat lain Anda cukup memasukkan sandi itu lewat <strong>Buka Kunci</strong>.</li>
+            <li>Menampilkan paket yang pernah diunggah. <strong>Muat Ulang</strong> menyegarkan daftar.</li>
+            <li><strong>Hapus</strong> membuang file dan entrinya dari GitHub, dan tidak bisa dibatalkan.</li>
+          </ul>`
+      });
+
+      list.push({
+        view: 'admin',
+        tab: 'settings',
+        title: 'Admin: tab Pengaturan',
+        target: '#gh-panel-settings',
+        body: `
+          <ul>
+            <li>Isi Owner, Repository, Branch, dan Personal Access Token dengan izin <em>Contents: Read and write</em>.</li>
+            <li>Isi <strong>Sandi Enkripsi</strong> (minimal 6 karakter, jangan sama dengan PIN Admin), lalu <strong>Simpan &amp; Sinkronkan ke GitHub</strong>. Di perangkat lain cukup memasukkan sandi itu lewat <strong>Buka Kunci</strong>.</li>
             <li><strong>Tes Koneksi</strong> memeriksa token dan izin tulis. <strong>Simpan Lokal Saja</strong> menyimpan hanya di browser ini. <strong>Hapus Sesi Lokal</strong> menghapus token dari browser ini.</li>
           </ul>`
       });
@@ -343,11 +405,17 @@
     card.style.maxHeight = (vh - MARGIN * 2) + 'px';
     const ch = card.offsetHeight;
 
-    const target = resolve(step);
+    const target = step.clear ? null : resolve(step);
     let left;
     let top;
 
-    if (target && isVisible(target)) {
+    if (step.clear) {
+      // Halaman asli dibiarkan terlihat jelas; kartu diletakkan di sudut bawah
+      spot.style.display = 'none';
+      block.classList.remove('pt-dim');
+      left = mobile ? MARGIN : Math.max(MARGIN, vw - cw - MARGIN);
+      top = vh - ch - MARGIN;
+    } else if (target && isVisible(target)) {
       const r = target.getBoundingClientRect();
       spot.style.display = 'block';
       spot.style.left = (r.left - PAD) + 'px';
@@ -356,7 +424,11 @@
       spot.style.height = (r.height + PAD * 2) + 'px';
       block.classList.remove('pt-dim');
 
-      if (mobile) {
+      if (r.height > vh * 0.55) {
+        // Target tinggi (mis. panel): kartu di sisi kanan/bawah agar tidak menutupinya
+        left = mobile ? MARGIN : Math.max(MARGIN, vw - cw - MARGIN);
+        top = vh - ch - MARGIN;
+      } else if (mobile) {
         left = MARGIN;
         top = (r.top + r.height / 2) > vh / 2 ? MARGIN : vh - ch - MARGIN;
       } else {
@@ -399,18 +471,111 @@
     skip.style.visibility = last ? 'hidden' : 'visible';
     next.textContent = last ? (step.doneLabel || 'Selesai') : 'Lanjut';
 
-    ensureInView(resolve(step));
+    if (!step.clear) ensureInView(resolve(step));
     layout();
     scheduleLayout();
     next.focus({ preventScroll: true });
   }
 
-  function go(delta) {
-    const to = idx + delta;
-    if (to < 0) return;
-    if (to >= steps.length) return close();
-    idx = to;
-    render();
+  // ==================== PERGANTIAN TAMPILAN (portal / layar soal / panel admin) ====================
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+
+  function leaveView() {
+    if (view === 'exam') {
+      try { if (typeof closeExam === 'function') closeExam(); } catch (e) {}
+    } else if (view === 'admin') {
+      const m = document.getElementById('gh-sync-modal');
+      if (m) m.classList.add('hidden');
+    }
+    view = 'portal';
+  }
+
+  async function enterView(next) {
+    if (next === view) return true;
+    leaveView();
+    if (next === 'portal') return true;
+
+    if (next === 'exam') {
+      const pkgs = (typeof getAllPackages === 'function' ? getAllPackages() : [])
+        .filter((p) => p && p.id && p.source !== 'cloud')
+        .sort((a, b) => (Number(a.questions) || 0) - (Number(b.questions) || 0));
+      if (!pkgs.length || typeof openExam !== 'function') return false;
+      await openExam(pkgs[0].id);
+      const examView = document.getElementById('exam-view');
+      if (!overlay || !examView || examView.classList.contains('hidden')) return false;
+      view = 'exam';
+      const frame = document.getElementById('exam-frame');
+      await new Promise((res) => {
+        const done = () => res();
+        try {
+          const d = frame.contentDocument;
+          if (d && d.readyState === 'complete' && d.body && d.body.children.length) return done();
+        } catch (e) {}
+        frame.addEventListener('load', done, { once: true });
+        setTimeout(done, 4000);
+      });
+      await wait(150);
+      return !!overlay;
+    }
+
+    if (next === 'admin') {
+      const btn = document.getElementById('btn-open-gh-sync');
+      if (!btn) return false;
+      btn.click();
+      for (let i = 0; i < 30 && overlay; i++) {
+        const m = document.getElementById('gh-sync-modal');
+        if (m && !m.classList.contains('hidden')) {
+          view = 'admin';
+          return true;
+        }
+        await wait(100);
+      }
+      return false;
+    }
+    return false;
+  }
+
+  async function go(delta) {
+    if (busy || !overlay) return;
+    busy = true;
+    const nextBtn = overlay.querySelector('[data-pt="next"]');
+    const prevBtn = overlay.querySelector('[data-pt="prev"]');
+    const nextLabel = nextBtn ? nextBtn.textContent : '';
+    if (nextBtn) { nextBtn.disabled = true; nextBtn.textContent = 'Memuat…'; }
+    if (prevBtn) prevBtn.disabled = true;
+    try {
+      let to = idx + delta;
+      while (overlay) {
+        if (to < 0) return;
+        if (to >= steps.length) {
+          busy = false;
+          close();
+          return;
+        }
+        const step = steps[to];
+        if (!(await enterView(step.view || 'portal'))) {
+          to += delta; // tampilan tidak bisa dibuka: lewati langkah ini
+          continue;
+        }
+        if (!overlay) return;
+        if (step.tab) {
+          const tabBtn = document.querySelector(`#gh-sync-modal [data-gh-tab="${step.tab}"]`);
+          if (tabBtn) tabBtn.click();
+          await wait(60);
+        }
+        if (step.optional && !isVisible(resolve(step))) {
+          to += delta;
+          continue;
+        }
+        idx = to;
+        render();
+        return;
+      }
+    } finally {
+      busy = false;
+      if (nextBtn) { nextBtn.disabled = false; if (nextBtn.textContent === 'Memuat…') nextBtn.textContent = nextLabel; }
+      if (prevBtn) prevBtn.disabled = false;
+    }
   }
 
   function onKeyDown(e) {
@@ -452,6 +617,7 @@
   // ==================== KONTROL ====================
   function close() {
     if (!overlay) return;
+    leaveView();
     overlay.remove();
     overlay = null;
     steps = [];
@@ -474,9 +640,11 @@
     close();
 
     // Hanya langkah yang elemennya benar-benar tampil (atau yang memang tanpa sorotan)
-    steps = buildSteps(isAdminSession()).filter((s) => !s.target || isVisible(resolve(s)));
+    steps = buildSteps(isAdminSession()).filter((s) => (s.view && s.view !== 'portal') || !s.target || isVisible(resolve(s)));
     if (!steps.length) return;
     idx = 0;
+    view = 'portal';
+    busy = false;
     markSeen();
 
     injectStyle();
